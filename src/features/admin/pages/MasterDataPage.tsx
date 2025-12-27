@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Card, Tabs, Table, Button, Modal, Form, Input, Checkbox, message, Switch, App, InputNumber } from 'antd';
+import { Card, Tabs, Table, Button, Modal, Form, Input, Checkbox, Switch, App, InputNumber } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { masterDataService, type Department, type JobTitle, type Skill, type Level } from '../services/masterDataService';

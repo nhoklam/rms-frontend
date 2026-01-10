@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { allocationService, type AllocationRequest } from '../services/allocationService';
+import { allocationService } from '../services/allocationService';
+// [FIX] Import từ folder types thay vì service
+import type { AllocationRequest } from '@/types/allocation.types';
 
 export const useCreateAllocation = () => {
   const queryClient = useQueryClient();

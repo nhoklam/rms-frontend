@@ -8,7 +8,8 @@ import { useQuery } from '@tanstack/react-query';
 
 import { useProjects } from '@/features/projects/hooks/useProjects';
 import type { ResourceAvailability } from '@/features/resources/services/resourceService';
-import type { AllocationRequest } from '@/features/allocations/services/allocationService';
+// [FIX] Import từ folder types
+import type { AllocationRequest } from '@/types/allocation.types';
 
 import { useCreateAllocation } from '../hooks/useCreateAllocation';
 import { resourceService } from '@/features/resources/services/resourceService';
@@ -47,7 +48,7 @@ export const AllocationModal = ({
   const { message } = App.useApp();
   const { data: projects, isLoading: isLoadingProjects } = useProjects();
 
-  const { control, handleSubmit, formState: { errors }, reset, watch } = useForm<AllocationFormData>({
+  const { control, handleSubmit, formState: { errors }, reset } = useForm<AllocationFormData>({
     resolver: zodResolver(allocationSchema),
     defaultValues: {
       effortPercentage: resource.availableCapacity > 0 ? resource.availableCapacity : 100,
@@ -55,7 +56,7 @@ export const AllocationModal = ({
     },
   });
 
-  const effortPercentage = watch('effortPercentage');
+  // [FIX] Đã xóa dòng khai báo effortPercentage không dùng tới
 
   // Lấy dữ liệu mới nhất để lấy version thực tế
   const { data: latestData, refetch: refetchVersion } = useQuery({

@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { useProjects } from '@/features/projects/hooks/useProjects';
 import type { ResourceAvailability } from '@/features/resources/services/resourceService';
-// [FIX] Import từ folder types thay vì service
+// [FIX] Import Type từ folder types thay vì service để sửa lỗi TS2459
 import type { AllocationRequest } from '@/types/allocation.types';
 
 import { useCreateAllocation } from '../hooks/useCreateAllocation';
@@ -48,7 +48,7 @@ export const AllocationModal = ({
   const { message } = App.useApp();
   const { data: projects, isLoading: isLoadingProjects } = useProjects();
 
-  // [FIX] Xóa biến watch và effortPercentage vì không dùng đến gây lỗi build
+  // [FIX] Xóa 'watch' khỏi destructuring để sửa lỗi TS6133 (biến không sử dụng)
   const { control, handleSubmit, formState: { errors }, reset } = useForm<AllocationFormData>({
     resolver: zodResolver(allocationSchema),
     defaultValues: {
@@ -57,6 +57,8 @@ export const AllocationModal = ({
     },
   });
 
+  // [FIX] Đã xóa dòng: const effortPercentage = watch('effortPercentage');
+
   // Lấy dữ liệu mới nhất để lấy version thực tế
   const { data: latestData, refetch: refetchVersion } = useQuery({
     queryKey: ['resource-detail', resource.employeeId],
@@ -64,7 +66,7 @@ export const AllocationModal = ({
     enabled: open,
   });
 
-  // [FIX] Cập nhật version khi lấy được dữ liệu mới
+  // Cập nhật version khi lấy được dữ liệu mới
   useEffect(() => {
     if (latestData) {
       setVersion(latestData.version ?? 0);

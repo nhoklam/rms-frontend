@@ -30,9 +30,10 @@ export const LoginPage = () => {
       message.success('Login successful!');
       navigate('/');
     },
-    onError: () => { // Xóa chữ 'err' ở đây
-  message.error('Login failed');
-}
+    // ✅ Đã sửa: Xóa 'err' để fix lỗi build TS6133
+    onError: () => { 
+        message.error('Login failed');
+    }
   });
 
   // 3. Hàm xử lý khi chọn tài khoản nhanh
@@ -41,7 +42,7 @@ export const LoginPage = () => {
       username: username,
       password: DEFAULT_PASS,
     });
-    // Tự động submit luôn nếu muốn (bỏ comment dòng dưới)
+    // Nếu muốn tự động đăng nhập luôn thì bỏ comment dòng dưới:
     // form.submit(); 
   };
 
@@ -50,7 +51,6 @@ export const LoginPage = () => {
       <Card style={{ width: 400 }}>
         <Typography.Title level={2} style={{ textAlign: 'center', marginBottom: 24 }}>RMS Login</Typography.Title>
         
-        {/* 4. Gắn prop form={form} vào đây */}
         <Form 
             form={form} 
             onFinish={(values: LoginRequest) => login(values)} 
@@ -68,26 +68,22 @@ export const LoginPage = () => {
           </Form.Item>
         </Form>
 
-        {/* 5. Khu vực chọn nhanh (Chỉ nên hiện ở môi trường DEV) */}
-        {import.meta.env.DEV && (
-            <>
-                <Divider plain style={{fontSize: '12px', color: '#999'}}>
-                    <ThunderboltOutlined /> Fast Login (Dev Only)
-                </Divider>
-                <Space wrap style={{ justifyContent: 'center', width: '100%' }}>
-                    {TEST_ACCOUNTS.map((acc) => (
-                        <Tag 
-                            key={acc.username} 
-                            color={acc.color} 
-                            style={{ cursor: 'pointer', marginBottom: 8 }}
-                            onClick={() => handleQuickLogin(acc.username)}
-                        >
-                            {acc.label}
-                        </Tag>
-                    ))}
-                </Space>
-            </>
-        )}
+        {/* ✅ Đã sửa: Xóa điều kiện import.meta.env.DEV để luôn hiện trên Vercel */}
+        <Divider plain style={{fontSize: '12px', color: '#999'}}>
+            <ThunderboltOutlined /> Fast Login
+        </Divider>
+        <Space wrap style={{ justifyContent: 'center', width: '100%' }}>
+            {TEST_ACCOUNTS.map((acc) => (
+                <Tag 
+                    key={acc.username} 
+                    color={acc.color} 
+                    style={{ cursor: 'pointer', marginBottom: 8 }}
+                    onClick={() => handleQuickLogin(acc.username)}
+                >
+                    {acc.label}
+                </Tag>
+            ))}
+        </Space>
 
       </Card>
     </div>

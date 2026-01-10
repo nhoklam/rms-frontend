@@ -1,9 +1,7 @@
-// src/features/resources/services/resourceService.ts
-
 import api from '@/config/api';
 import type { ApiResponse } from '@/types/api.types';
 
-// Interface dữ liệu trả về từ Backend
+// [FIX] Bổ sung 'version' vào Interface
 export interface ResourceAvailability {
   employeeId: number;
   employeeCode: string;
@@ -13,33 +11,30 @@ export interface ResourceAvailability {
   skillsList: string;
   currentLoad: number;
   availableCapacity: number;
+  version: number; // <-- QUAN TRỌNG: Để hứng version từ Backend
 }
 
-// Interface bộ lọc tìm kiếm
 export interface ResourceSearchRequest {
   jobTitle?: string;
-  levelName?: string; // Thêm trường này nếu backend hỗ trợ
+  levelName?: string;
   skillIds?: number[];
-  minSkillLevel?: number; // Thêm trường này nếu backend hỗ trợ
+  minSkillLevel?: number;
   minCapacity?: number;
   startDate?: string;
   endDate?: string;
 }
 
 export const resourceService = {
-  // 1. Hàm tìm kiếm chính
   search: async (filter: ResourceSearchRequest) => {
     const res = await api.post<ApiResponse<ResourceAvailability[]>>('/resources/search', filter);
     return res.data.data;
   },
 
-  // 2. [FIX] Thêm hàm này để tương thích với useSearchResources.ts
   searchResources: async (filter: ResourceSearchRequest) => {
     const res = await api.post<ApiResponse<ResourceAvailability[]>>('/resources/search', filter);
     return res.data.data;
   },
 
-  // 3. [FIX] Thêm hàm này để tương thích với AllocationModal.tsx
   getAvailability: async (employeeId: number) => {
     const res = await api.get<ApiResponse<ResourceAvailability>>(`/resources/${employeeId}/availability`);
     return res.data.data;

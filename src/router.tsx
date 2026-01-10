@@ -10,7 +10,7 @@ import { LoginPage } from './features/auth/pages/LoginPage';
 import { ProfilePage } from './features/auth/pages/ProfilePage';
 
 // Feature Pages
-import { MasterDataPage } from './features/admin/pages/MasterDataPage'; // Import trang mới
+import { MasterDataPage } from './features/admin/pages/MasterDataPage';
 import { DashboardPage } from './features/dashboard/pages/DashboardPage';
 import { ResourceSearchPage } from './features/resources/pages/ResourceSearchPage';
 import { ProjectsPage } from './features/projects/pages/ProjectsPage';
@@ -23,6 +23,10 @@ import { AuditLogPage } from './features/admin/pages/AuditLogPage';
 
 export const AppRoutes = () => {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const { user } = useAuthStore.getState(); // Lấy user để check role thủ công nếu GuardedRoute chưa hỗ trợ mảng
+
+  // Helper check role đơn giản
+  const canAccessAllocations = user?.roles.some(r => r === 'ROLE_RM' || r === 'ROLE_ADMIN');
 
   return (
     <Routes>
@@ -58,7 +62,15 @@ export const AppRoutes = () => {
             } 
           />
         <Route path="projects" element={<ProjectsPage />} />
-        <Route path="allocations" element={<AllocationsPage />} />
+        
+        {/* [FIX] Chặn Allocations bằng logic thủ công hoặc GuardedRoute nâng cấp */}
+        <Route 
+            path="allocations" 
+            element={
+                canAccessAllocations ? <AllocationsPage /> : <Navigate to="/" replace />
+            } 
+        />
+        
         <Route path="timesheets" element={<TimesheetsPage />} />
 
         {/* 3. Admin Routes (Yêu cầu quyền ROLE_ADMIN) */}
@@ -70,7 +82,6 @@ export const AppRoutes = () => {
             </GuardedRoute>
           } 
         />
-        {/* Thêm Route này 👇 */}
         <Route 
           path="admin/users" 
           element={

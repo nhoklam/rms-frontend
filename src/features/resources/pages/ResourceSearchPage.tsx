@@ -3,39 +3,39 @@ import { Card, Table, Form, Input, Select, Button, Slider, Tag, Progress, Row, C
 import { SearchOutlined, ReloadOutlined, UserAddOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-
 import { resourceService, type ResourceSearchRequest, type ResourceAvailability } from '../services/resourceService';
 import { masterDataService } from '@/features/admin/services/masterDataService';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { CreateEmployeeModal } from '../components/CreateEmployeeModal';
+// [FIX] Import AllocationModal
+import { AllocationModal } from '@/features/allocations/components/AllocationModal';
 
 export const ResourceSearchPage = () => {
   const [form] = Form.useForm();
   
-  // 1. STATE: Khởi tạo rỗng để load tất cả ban đầu
+  // 1. STATE
   const [searchParams, setSearchParams] = useState<ResourceSearchRequest>({});
-  
-  // State cho Modal tạo mới
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   
-  // Lấy thông tin user để check quyền
+  // [FIX] State cho Allocation Modal
+  const [isAllocationModalOpen, setIsAllocationModalOpen] = useState(false);
+  const [selectedResource, setSelectedResource] = useState<ResourceAvailability | null>(null);
+
   const { user } = useAuthStore();
-  // Chỉ RM hoặc Admin mới được phép tạo nhân viên
   const canCreate = user?.roles.includes('ROLE_ADMIN') || user?.roles.includes('ROLE_RM');
 
-  // 2. Fetch Skills cho Dropdown
+  // 2. Fetch Skills
   const { data: skills } = useQuery({ 
     queryKey: ['skills'], 
     queryFn: masterDataService.getSkills 
   });
 
-  // 3. Fetch Resources (Tự động chạy lại khi searchParams thay đổi)
-  const { data: resources, isLoading } = useQuery({
+  // 3. Fetch Resources (Thêm refetch để reload lại sau khi book xong)
+  const { data: resources, isLoading, refetch } = useQuery({
     queryKey: ['resources-search', searchParams],
     queryFn: () => resourceService.search(searchParams),
   });
 
-  // 4. Xử lý Search
   const handleSearch = (values: any) => {
     setSearchParams({
       jobTitle: values.jobTitle,
@@ -44,13 +44,17 @@ export const ResourceSearchPage = () => {
     });
   };
 
-  // 5. Xử lý Reset
   const handleReset = () => {
     form.resetFields();
-    setSearchParams({}); // Reset về rỗng để load lại toàn bộ
+    setSearchParams({});
   };
 
-  // 6. Cấu hình cột bảng
+  // [FIX] Hàm xử lý khi bấm nút Book
+  const handleBook = (resource: ResourceAvailability) => {
+    setSelectedResource(resource);
+    setIsAllocationModalOpen(true);
+  };
+
   const columns = [
     {
       title: 'Nhân viên',
@@ -88,9 +92,15 @@ export const ResourceSearchPage = () => {
       title: 'Hành động',
       key: 'action',
       render: (_: any, record: ResourceAvailability) => (
-        // Chỉ hiện nút Book nếu còn trống
+        // [FIX] Gắn sự kiện onClick vào nút Book
         record.availableCapacity > 0 && (
-            <Button type="primary" size="small">Book</Button>
+            <Button 
+                type="primary" 
+                size="small" 
+                onClick={() => handleBook(record)}
+            >
+                Book
+            </Button>
         )
       )
     }
@@ -99,8 +109,6 @@ export const ResourceSearchPage = () => {
   return (
     <div style={{ padding: 24 }}>
       <Card style={{ marginBottom: 24 }}>
-        
-        {/* Header chứa nút Tạo mới */}
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 24, alignItems: 'center' }}>
             <h3 style={{ margin: 0, fontSize: 18 }}>Bộ lọc tìm kiếm nguồn lực</h3>
             {canCreate && (
@@ -118,7 +126,7 @@ export const ResourceSearchPage = () => {
               </Form.Item>
             </Col>
             <Col span={8}>
-              <Form.Item name="skillIds" label="Kỹ năng yêu cầu">
+               <Form.Item name="skillIds" label="Kỹ năng yêu cầu">
                 <Select 
                   mode="multiple" 
                   placeholder="Chọn kỹ năng" 
@@ -157,6 +165,19 @@ export const ResourceSearchPage = () => {
         open={isCreateModalOpen} 
         onCancel={() => setIsCreateModalOpen(false)} 
       />
+
+      {/* [FIX] Modal Allocation (Booking) */}
+      {selectedResource && (
+        <AllocationModal
+            open={isAllocationModalOpen}
+            resource={selectedResource}
+            onClose={() => setIsAllocationModalOpen(false)}
+            onSuccess={() => {
+                setIsAllocationModalOpen(false);
+                refetch(); // Load lại bảng để cập nhật Capacity mới
+            }}
+        />
+      )}
     </div>
   );
 };

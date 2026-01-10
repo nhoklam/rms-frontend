@@ -9,7 +9,7 @@ export interface AllocationRequest {
   endDate: string;
   isShadow?: boolean;
   overrideBillRate?: number;
-  version: number; // Quan trọng cho Optimistic Lock
+  version: number;
 }
 
 export interface AllocationResponse {
@@ -18,6 +18,7 @@ export interface AllocationResponse {
   projectCode: string;
   projectName: string;
   employeeId: number;
+  employeeCode: string; // [FIX] Đã thêm trường này
   employeeName: string;
   roleInProject: string;
   effortPercentage: number;

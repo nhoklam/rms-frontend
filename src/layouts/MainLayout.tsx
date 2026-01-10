@@ -34,7 +34,7 @@ export const MainLayout = () => {
 
   // --- Cấu hình Menu chính ---
   
-  // 1. Định nghĩa các item cơ bản
+  // 1. Định nghĩa các item cơ bản (SỬA ĐỔI: Check quyền hiển thị Allocations)
   const baseItems: MenuItem[] = [
     {
       key: '/',
@@ -46,11 +46,12 @@ export const MainLayout = () => {
       icon: <TeamOutlined />,
       label: 'Resources',
     },
-    {
+    // [FIX] Chỉ hiện Allocations nếu user có role RM hoặc ADMIN
+    ...(user?.roles.some(r => r === 'ROLE_RM' || r === 'ROLE_ADMIN') ? [{
       key: '/allocations',
       icon: <CalendarOutlined />,
       label: 'Allocations',
-    },
+    }] : []),
     {
       key: '/timesheets',
       icon: <CalendarOutlined />,
@@ -93,7 +94,8 @@ export const MainLayout = () => {
   ] : [];
 
   // 3. Gộp mảng lại
-  const menuItems: MenuItem[] = [...baseItems, ...adminItems];
+  // Dùng filter(Boolean) để loại bỏ các giá trị false/undefined nếu có
+  const menuItems: MenuItem[] = [...baseItems, ...adminItems] as MenuItem[];
 
   // --- Cấu hình User Menu ---
   const userMenuItems: MenuProps['items'] = [

@@ -1,14 +1,14 @@
 import { useState, useEffect } from 'react';
-import { Modal, Form, Select, DatePicker, InputNumber, Input, Alert } from 'antd';
+import { Modal, Form, Select, DatePicker, InputNumber, Input, Alert, App } from 'antd';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import dayjs, { type Dayjs } from 'dayjs'; // Import type Dayjs
+import dayjs, { type Dayjs } from 'dayjs';
 import { useQuery } from '@tanstack/react-query';
 
 import { useProjects } from '@/features/projects/hooks/useProjects';
-import type { ResourceAvailabilityResponse } from '@/types/resource.types';
-import type { AllocationRequest } from '@/types/allocation.types';
+import type { ResourceAvailability } from '@/features/resources/services/resourceService';
+import type { AllocationRequest } from '@/features/allocations/services/allocationService';
 
 import { useCreateAllocation } from '../hooks/useCreateAllocation';
 import { resourceService } from '@/features/resources/services/resourceService';
@@ -16,25 +16,21 @@ import { formatDate } from '@/utils/formatDate';
 
 const { RangePicker } = DatePicker;
 
-// --- SỬA LỖI 1: Zod Schema ---
+// --- Zod Schema ---
 const allocationSchema = z.object({
-  // ✅ Sửa: Dùng 'message' thay cho 'required_error' (hoặc 'invalid_type_error')
-  projectId: z.number({ message: 'Project is required' }), 
-  
-  roleInProject: z.string().min(1, 'Role is required'),
-  
-  effortPercentage: z.number()
-    .min(1, 'Effort must be at least 1%')
-    .max(100, 'Effort cannot exceed 100%'),
-    
-  dateRange: z.tuple([z.any(), z.any()]),
+  projectId: z.number().min(1, 'Vui lòng chọn dự án'),
+  roleInProject: z.string().min(1, 'Vui lòng nhập vai trò'),
+  effortPercentage: z.number().min(1, 'Tối thiểu 1%').max(100, 'Tối đa 100%'),
+  dateRange: z.array(z.any())
+    .length(2, 'Vui lòng chọn thời gian')
+    .refine((val) => val && val[0] && val[1], { message: 'Vui lòng chọn ngày bắt đầu và kết thúc' }),
 });
 
 type AllocationFormData = z.infer<typeof allocationSchema>;
 
 interface AllocationModalProps {
   open: boolean;
-  resource: ResourceAvailabilityResponse;
+  resource: ResourceAvailability;
   onClose: () => void;
   onSuccess: () => void;
 }
@@ -48,28 +44,31 @@ export const AllocationModal = ({
   const [version, setVersion] = useState<number>(0);
   const [conflictError, setConflictError] = useState<string | null>(null);
 
+  const { message } = App.useApp();
   const { data: projects, isLoading: isLoadingProjects } = useProjects();
 
   const { control, handleSubmit, formState: { errors }, reset, watch } = useForm<AllocationFormData>({
     resolver: zodResolver(allocationSchema),
     defaultValues: {
-      effortPercentage: resource.availableCapacity,
-      // Quan trọng: Khởi tạo dateRange là null/undefined để tránh lỗi controlled/uncontrolled
-      dateRange: [null, null] as any, 
+      effortPercentage: resource.availableCapacity > 0 ? resource.availableCapacity : 100,
+      dateRange: [null, null], 
     },
   });
 
   const effortPercentage = watch('effortPercentage');
 
+  // Lấy dữ liệu mới nhất để lấy version thực tế
   const { data: latestData, refetch: refetchVersion } = useQuery({
     queryKey: ['resource-detail', resource.employeeId],
     queryFn: () => resourceService.getAvailability(resource.employeeId),
     enabled: open,
   });
 
+  // [FIX] Cập nhật version khi lấy được dữ liệu mới
   useEffect(() => {
     if (latestData) {
-      setVersion(0); 
+      // Nếu API trả về version, dùng nó. Nếu không, fallback về 0.
+      setVersion(latestData.version ?? 0);
     }
   }, [latestData]);
 
@@ -77,29 +76,35 @@ export const AllocationModal = ({
 
   const onSubmit = (data: AllocationFormData) => {
     setConflictError(null);
-    const [startDate, endDate] = data.dateRange;
+    
+    const startDate = data.dateRange[0] ? formatDate.toAPI(data.dateRange[0]) : '';
+    const endDate = data.dateRange[1] ? formatDate.toAPI(data.dateRange[1]) : '';
 
     const payload: AllocationRequest = {
       employeeId: resource.employeeId,
       projectId: data.projectId,
       roleInProject: data.roleInProject,
       effortPercentage: data.effortPercentage,
-      startDate: formatDate.toAPI(startDate),
-      endDate: formatDate.toAPI(endDate),
-      version: version,
+      startDate: startDate,
+      endDate: endDate,
+      version: version, // Gửi version chính xác lên Backend để tránh lỗi 409
     };
 
     createAllocation(payload, {
       onSuccess: () => {
+        message.success('Phân bổ nguồn lực thành công!');
         reset();
         onSuccess();
       },
       onError: (error: any) => {
         if (error.response?.status === 409) {
           setConflictError(
-            'Data has been modified by another user. Please close and reopen this dialog to get the latest data.'
+            'Dữ liệu nhân viên đã thay đổi bởi người khác. Hệ thống đã tự động tải lại dữ liệu mới, vui lòng thử lại.'
           );
-          refetchVersion();
+          refetchVersion(); // Tải lại version mới
+        } else {
+          const errorMsg = error.response?.data?.message || 'Có lỗi xảy ra';
+          message.error(errorMsg);
         }
       },
     });
@@ -119,11 +124,15 @@ export const AllocationModal = ({
       onCancel={handleClose}
       confirmLoading={isPending}
       width={600}
-      okText="Create Allocation"
+      okText="Lưu (Book)"
+      cancelText="Hủy"
+      // [FIX] Dùng destroyOnHidden thay vì destroyOnClose để tránh warning
+      destroyOnHidden={true} 
     >
       {conflictError && (
         <Alert
-          message="Optimistic Lock Error"
+          // [FIX] Sửa cách hiển thị Alert để tránh warning deprecated message
+          message={<span style={{ fontWeight: 600 }}>Lỗi xung đột dữ liệu (Optimistic Lock)</span>}
           description={conflictError}
           type="error"
           showIcon
@@ -132,16 +141,20 @@ export const AllocationModal = ({
         />
       )}
 
-      <div style={{ marginBottom: 16 }}>
-        <p><strong>Employee Code:</strong> {resource.employeeCode}</p>
-        <p><strong>Job Title:</strong> {resource.jobTitle}</p>
-        <p><strong>Level:</strong> {resource.levelName}</p>
-        <p><strong>Available Capacity:</strong> {resource.availableCapacity}%</p>
+      <div style={{ marginBottom: 16, background: '#f5f5f5', padding: 12, borderRadius: 8 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <span><strong>Mã NV:</strong> {resource.employeeCode}</span>
+            <span><strong>Level:</strong> {resource.levelName}</span>
+            <span><strong>Vị trí:</strong> {resource.jobTitle}</span>
+            <span style={{ color: resource.availableCapacity > 0 ? 'green' : 'red' }}>
+                <strong>Khả dụng:</strong> {resource.availableCapacity}%
+            </span>
+        </div>
       </div>
 
       <Form layout="vertical">
         <Form.Item
-          label="Project"
+          label="Dự án"
           required
           validateStatus={errors.projectId ? 'error' : ''}
           help={errors.projectId?.message}
@@ -152,7 +165,7 @@ export const AllocationModal = ({
             render={({ field }) => (
               <Select
                 {...field}
-                placeholder="Select project"
+                placeholder="Chọn dự án..."
                 showSearch
                 optionFilterProp="label"
                 loading={isLoadingProjects}
@@ -163,7 +176,7 @@ export const AllocationModal = ({
         </Form.Item>
 
         <Form.Item
-          label="Date Range"
+          label="Thời gian (Từ ngày - Đến ngày)"
           required
           validateStatus={errors.dateRange ? 'error' : ''}
           help={errors.dateRange?.message?.toString()}
@@ -172,12 +185,13 @@ export const AllocationModal = ({
             name="dateRange"
             control={control}
             render={({ field }) => (
-              // --- SỬA LỖI 2: Ép kiểu value cho RangePicker ---
               <RangePicker
                 {...field}
                 value={field.value as unknown as [Dayjs | null, Dayjs | null]} 
                 style={{ width: '100%' }}
                 format="DD/MM/YYYY"
+                placeholder={['Bắt đầu', 'Kết thúc']}
+                // Backend đã hỗ trợ @FutureOrPresent, có thể bỏ disabledDate hoặc giữ để UX tốt hơn
                 disabledDate={(current) => current && current < dayjs().startOf('day')}
               />
             )}
@@ -185,7 +199,7 @@ export const AllocationModal = ({
         </Form.Item>
 
         <Form.Item
-          label="Role in Project"
+          label="Vai trò (Role)"
           required
           validateStatus={errors.roleInProject ? 'error' : ''}
           help={errors.roleInProject?.message}
@@ -194,31 +208,29 @@ export const AllocationModal = ({
             name="roleInProject"
             control={control}
             render={({ field }) => (
-              <Input {...field} placeholder="e.g. Backend Developer" />
+              <Input {...field} placeholder="VD: Backend Developer" />
             )}
           />
         </Form.Item>
 
         <Form.Item
-          label={`Effort Percentage (Max: ${resource.availableCapacity}%)`}
+          label={`Effort (%) - Tối đa: ${resource.availableCapacity}%`}
           required
           validateStatus={errors.effortPercentage ? 'error' : ''}
-          help={errors.effortPercentage?.message || 
-                (effortPercentage > resource.availableCapacity 
-                  ? 'Effort exceeds available capacity!' 
-                  : '')}
+          help={errors.effortPercentage?.message}
         >
           <Controller
             name="effortPercentage"
             control={control}
             render={({ field }) => (
-              <InputNumber
-                {...field}
-                min={1}
-                max={resource.availableCapacity}
-                style={{ width: '100%' }}
-                addonAfter="%"
-              />
+            <InputNumber
+              {...field}
+              min={1}
+              max={100} 
+              style={{ width: '100%' }}
+              formatter={(value) => `${value}%`}
+              parser={(value) => value?.replace('%', '') as unknown as number}
+            />
             )}
           />
         </Form.Item>

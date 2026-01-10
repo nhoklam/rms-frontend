@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { allocationService } from '../services/allocationService';
-// [FIX] Import từ folder types thay vì service
+// [FIX] Import từ folder types thay vì service để sửa lỗi TS2459
 import type { AllocationRequest } from '@/types/allocation.types';
 
 export const useCreateAllocation = () => {
@@ -11,7 +11,6 @@ export const useCreateAllocation = () => {
     onSuccess: () => {
       // Chỉ làm nhiệm vụ refresh dữ liệu
       queryClient.invalidateQueries({ queryKey: ['resources-search'] });
-      // [QUAN TRỌNG] Đã xóa message.success() ở đây để xử lý bên Modal
     },
   });
 };

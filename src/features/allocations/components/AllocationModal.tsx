@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { useProjects } from '@/features/projects/hooks/useProjects';
 import type { ResourceAvailability } from '@/features/resources/services/resourceService';
-// [FIX] Import từ folder types
+// [FIX] Import từ folder types thay vì service
 import type { AllocationRequest } from '@/types/allocation.types';
 
 import { useCreateAllocation } from '../hooks/useCreateAllocation';
@@ -48,6 +48,7 @@ export const AllocationModal = ({
   const { message } = App.useApp();
   const { data: projects, isLoading: isLoadingProjects } = useProjects();
 
+  // [FIX] Xóa biến watch và effortPercentage vì không dùng đến gây lỗi build
   const { control, handleSubmit, formState: { errors }, reset } = useForm<AllocationFormData>({
     resolver: zodResolver(allocationSchema),
     defaultValues: {
@@ -55,8 +56,6 @@ export const AllocationModal = ({
       dateRange: [null, null], 
     },
   });
-
-  // [FIX] Đã xóa dòng khai báo effortPercentage không dùng tới
 
   // Lấy dữ liệu mới nhất để lấy version thực tế
   const { data: latestData, refetch: refetchVersion } = useQuery({
@@ -68,7 +67,6 @@ export const AllocationModal = ({
   // [FIX] Cập nhật version khi lấy được dữ liệu mới
   useEffect(() => {
     if (latestData) {
-      // Nếu API trả về version, dùng nó. Nếu không, fallback về 0.
       setVersion(latestData.version ?? 0);
     }
   }, [latestData]);
@@ -88,7 +86,7 @@ export const AllocationModal = ({
       effortPercentage: data.effortPercentage,
       startDate: startDate,
       endDate: endDate,
-      version: version, // Gửi version chính xác lên Backend để tránh lỗi 409
+      version: version,
     };
 
     createAllocation(payload, {
@@ -127,12 +125,10 @@ export const AllocationModal = ({
       width={600}
       okText="Lưu (Book)"
       cancelText="Hủy"
-      // [FIX] Dùng destroyOnHidden thay vì destroyOnClose để tránh warning
       destroyOnHidden={true} 
     >
       {conflictError && (
         <Alert
-          // [FIX] Sửa cách hiển thị Alert để tránh warning deprecated message
           message={<span style={{ fontWeight: 600 }}>Lỗi xung đột dữ liệu (Optimistic Lock)</span>}
           description={conflictError}
           type="error"
@@ -192,7 +188,6 @@ export const AllocationModal = ({
                 style={{ width: '100%' }}
                 format="DD/MM/YYYY"
                 placeholder={['Bắt đầu', 'Kết thúc']}
-                // Backend đã hỗ trợ @FutureOrPresent, có thể bỏ disabledDate hoặc giữ để UX tốt hơn
                 disabledDate={(current) => current && current < dayjs().startOf('day')}
               />
             )}

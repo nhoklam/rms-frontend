@@ -30,9 +30,9 @@ export const LoginPage = () => {
       message.success('Login successful!');
       navigate('/');
     },
-    onError: (err) => {
-        message.error('Login failed');
-    }
+    onError: () => { // Xóa chữ 'err' ở đây
+  message.error('Login failed');
+}
   });
 
   // 3. Hàm xử lý khi chọn tài khoản nhanh

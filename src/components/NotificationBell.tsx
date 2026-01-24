@@ -127,9 +127,8 @@ export const NotificationBell = () => {
         onOpenChange={setOpen}
         placement="bottomRight"
         arrow={false}
-        // [FIX] Use overlayInnerStyle to resolve TypeScript error. 
-        // Ignore the deprecation warning in the console for now, as it ensures type safety.
-        overlayInnerStyle={{ padding: 0 }}
+        // Ép kiểu prop này để TypeScript không bắt lỗi body style
+        {...{ overlayInnerStyle: { padding: 0 } } as any}
     >
       <div style={{ cursor: 'pointer', padding: '0 12px', display: 'flex', alignItems: 'center' }}>
         <Badge count={unreadCount} overflowCount={9} size="small" offset={[2, -2]}>

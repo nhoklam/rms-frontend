@@ -49,7 +49,7 @@ export const LoginPage = () => {
   return (
     <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', background: '#f0f2f5' }}>
       <Card style={{ width: 400 }}>
-        <Typography.Title level={2} style={{ textAlign: 'center', marginBottom: 24 }}>RMS Login</Typography.Title>
+        <Typography.Title level={2} style={{ textAlign: 'center', marginBottom: 24 }}>RMSLogin</Typography.Title>
         
         <Form 
             form={form} 

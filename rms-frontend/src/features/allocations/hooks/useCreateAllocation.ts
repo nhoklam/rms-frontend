@@ -7,9 +7,10 @@ export const useCreateAllocation = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    // [SỬA LẠI DÒNG NÀY]
-    mutationFn: (data: AllocationRequest) => allocationService.create(data), 
+    // [FIX] Sửa 'createAllocation' thành 'create' để khớp với định nghĩa trong service
+    mutationFn: (data: AllocationRequest) => allocationService.create(data),
     onSuccess: () => {
+      // Chỉ làm nhiệm vụ refresh dữ liệu
       queryClient.invalidateQueries({ queryKey: ['resources-search'] });
     },
   });

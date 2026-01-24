@@ -1,238 +1,146 @@
-import { useState, useEffect } from 'react';
-import { Modal, Form, Select, DatePicker, InputNumber, Input, Alert, App } from 'antd';
-import { useForm, Controller } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import dayjs, { type Dayjs } from 'dayjs';
-import { useQuery } from '@tanstack/react-query';
-
-import { useProjects } from '@/features/projects/hooks/useProjects';
+import { useEffect } from 'react';
+import { Modal, Form, Select, DatePicker, Input, InputNumber, Checkbox, App, Alert } from 'antd';
+import { useQuery, useMutation } from '@tanstack/react-query';
+import dayjs from 'dayjs';
+import { projectService } from '@/features/projects/services/projectService';
+import { allocationService, type CreateAllocationRequest } from '../services/allocationService';
 import type { ResourceAvailability } from '@/features/resources/services/resourceService';
-// [FIX] Import Type từ folder types thay vì service để sửa lỗi TS2459
-import type { AllocationRequest } from '@/types/allocation.types';
 
-import { useCreateAllocation } from '../hooks/useCreateAllocation';
-import { resourceService } from '@/features/resources/services/resourceService';
-import { formatDate } from '@/utils/formatDate';
-
-const { RangePicker } = DatePicker;
-
-// --- Zod Schema ---
-const allocationSchema = z.object({
-  projectId: z.number().min(1, 'Vui lòng chọn dự án'),
-  roleInProject: z.string().min(1, 'Vui lòng nhập vai trò'),
-  effortPercentage: z.number().min(1, 'Tối thiểu 1%').max(100, 'Tối đa 100%'),
-  dateRange: z.array(z.any())
-    .length(2, 'Vui lòng chọn thời gian')
-    .refine((val) => val && val[0] && val[1], { message: 'Vui lòng chọn ngày bắt đầu và kết thúc' }),
-});
-
-type AllocationFormData = z.infer<typeof allocationSchema>;
-
-interface AllocationModalProps {
+interface Props {
   open: boolean;
-  resource: ResourceAvailability;
   onClose: () => void;
   onSuccess: () => void;
+  resource: ResourceAvailability | null; // Nhân viên đang được book
 }
 
-export const AllocationModal = ({
-  open,
-  resource,
-  onClose,
-  onSuccess,
-}: AllocationModalProps) => {
-  const [version, setVersion] = useState<number>(0);
-  const [conflictError, setConflictError] = useState<string | null>(null);
-
+export const AllocationModal = ({ open, onClose, onSuccess, resource }: Props) => {
+  const [form] = Form.useForm();
   const { message } = App.useApp();
-  const { data: projects, isLoading: isLoadingProjects } = useProjects();
 
-  // [FIX] Xóa 'watch' khỏi destructuring để sửa lỗi TS6133 (biến không sử dụng)
-  const { control, handleSubmit, formState: { errors }, reset } = useForm<AllocationFormData>({
-    resolver: zodResolver(allocationSchema),
-    defaultValues: {
-      effortPercentage: resource.availableCapacity > 0 ? resource.availableCapacity : 100,
-      dateRange: [null, null], 
+  // 1. Fetch danh sách dự án Active để chọn
+  const { data: projects } = useQuery({
+    queryKey: ['projects-list'],
+    queryFn: projectService.getAll,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  // 2. Mutation tạo Booking
+  const { mutate, isPending, error } = useMutation({
+    mutationFn: allocationService.create,
+    onSuccess: () => {
+      message.success(`Đã book thành công cho ${resource?.fullName}`);
+      onClose();
+      onSuccess(); // Refresh lại bảng search
     },
-  });
-
-  // [FIX] Đã xóa dòng: const effortPercentage = watch('effortPercentage');
-
-  // Lấy dữ liệu mới nhất để lấy version thực tế
-  const { data: latestData, refetch: refetchVersion } = useQuery({
-    queryKey: ['resource-detail', resource.employeeId],
-    queryFn: () => resourceService.getAvailability(resource.employeeId),
-    enabled: open,
-  });
-
-  // Cập nhật version khi lấy được dữ liệu mới
-  useEffect(() => {
-    if (latestData) {
-      setVersion(latestData.version ?? 0);
+    onError: (err: any) => {
+      // Backend sẽ trả về 409 Conflict nếu version sai
+      if (err.response?.status === 409) {
+        message.error("Dữ liệu nhân sự đã thay đổi. Vui lòng tìm kiếm lại.");
+      } else {
+        message.error(err.response?.data?.message || "Lỗi khi tạo booking");
+      }
     }
-  }, [latestData]);
+  });
 
-  const { mutate: createAllocation, isPending } = useCreateAllocation();
+  // Reset form khi mở modal
+  useEffect(() => {
+    if (open && resource) {
+      form.resetFields();
+      form.setFieldsValue({
+        effortPercentage: resource.availableCapacity // Gợi ý max capacity
+      });
+    }
+  }, [open, resource, form]);
 
-  const onSubmit = (data: AllocationFormData) => {
-    setConflictError(null);
-    
-    const startDate = data.dateRange[0] ? formatDate.toAPI(data.dateRange[0]) : '';
-    const endDate = data.dateRange[1] ? formatDate.toAPI(data.dateRange[1]) : '';
+  const handleSubmit = (values: any) => {
+    if (!resource) return;
 
-    const payload: AllocationRequest = {
+    const payload: CreateAllocationRequest = {
       employeeId: resource.employeeId,
-      projectId: data.projectId,
-      roleInProject: data.roleInProject,
-      effortPercentage: data.effortPercentage,
-      startDate: startDate,
-      endDate: endDate,
-      version: version,
+      projectId: values.projectId,
+      roleInProject: values.roleInProject,
+      effortPercentage: values.effortPercentage,
+      startDate: values.dateRange[0].format('YYYY-MM-DD'),
+      endDate: values.dateRange[1].format('YYYY-MM-DD'),
+      isShadow: values.isShadow,
+      version: resource.version // [QUAN TRỌNG] Gửi version lên để check conflict
     };
 
-    createAllocation(payload, {
-      onSuccess: () => {
-        message.success('Phân bổ nguồn lực thành công!');
-        reset();
-        onSuccess();
-      },
-      onError: (error: any) => {
-        if (error.response?.status === 409) {
-          setConflictError(
-            'Dữ liệu nhân viên đã thay đổi bởi người khác. Hệ thống đã tự động tải lại dữ liệu mới, vui lòng thử lại.'
-          );
-          refetchVersion(); // Tải lại version mới
-        } else {
-          const errorMsg = error.response?.data?.message || 'Có lỗi xảy ra';
-          message.error(errorMsg);
-        }
-      },
-    });
-  };
-
-  const handleClose = () => {
-    reset();
-    setConflictError(null);
-    onClose();
+    mutate(payload);
   };
 
   return (
     <Modal
-      title={`Book Resource: ${resource.fullName}`}
+      title={`Book nhân sự: ${resource?.fullName} (${resource?.employeeCode})`}
       open={open}
-      onOk={handleSubmit(onSubmit)}
-      onCancel={handleClose}
+      onCancel={onClose}
+      onOk={() => form.submit()}
       confirmLoading={isPending}
-      width={600}
-      okText="Lưu (Book)"
-      cancelText="Hủy"
-      destroyOnHidden={true} 
+      destroyOnClose
     >
-      {conflictError && (
-        <Alert
-          message={<span style={{ fontWeight: 600 }}>Lỗi xung đột dữ liệu (Optimistic Lock)</span>}
-          description={conflictError}
-          type="error"
-          showIcon
-          closable
-          style={{ marginBottom: 16 }}
-        />
+      {/* Hiển thị thông tin Capacity hiện tại */}
+      <Alert 
+        message={`Capacity còn trống: ${resource?.availableCapacity}%`} 
+        type="info" 
+        showIcon 
+        style={{ marginBottom: 16 }} 
+      />
+
+      {error && (
+         <Alert message="Lỗi" description={(error as any).response?.data?.message} type="error" showIcon style={{marginBottom: 16}} />
       )}
 
-      <div style={{ marginBottom: 16, background: '#f5f5f5', padding: 12, borderRadius: 8 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <span><strong>Mã NV:</strong> {resource.employeeCode}</span>
-            <span><strong>Level:</strong> {resource.levelName}</span>
-            <span><strong>Vị trí:</strong> {resource.jobTitle}</span>
-            <span style={{ color: resource.availableCapacity > 0 ? 'green' : 'red' }}>
-                <strong>Khả dụng:</strong> {resource.availableCapacity}%
-            </span>
-        </div>
-      </div>
-
-      <Form layout="vertical">
-        <Form.Item
-          label="Dự án"
-          required
-          validateStatus={errors.projectId ? 'error' : ''}
-          help={errors.projectId?.message}
-        >
-          <Controller
-            name="projectId"
-            control={control}
-            render={({ field }) => (
-              <Select
-                {...field}
-                placeholder="Chọn dự án..."
-                showSearch
-                optionFilterProp="label"
-                loading={isLoadingProjects}
-                options={projects?.map(p => ({ label: `${p.code} - ${p.name}`, value: p.id }))}
-              />
-            )}
-          />
+      <Form form={form} layout="vertical" onFinish={handleSubmit}>
+        <Form.Item name="projectId" label="Dự án" rules={[{ required: true, message: 'Vui lòng chọn dự án' }]}>
+          <Select 
+            placeholder="Chọn dự án..." 
+            showSearch
+            optionFilterProp="children"
+          >
+            {projects?.map(p => (
+              <Select.Option key={p.id} value={p.id}>
+                {p.name} ({p.code})
+              </Select.Option>
+            ))}
+          </Select>
         </Form.Item>
 
-        <Form.Item
-          label="Thời gian (Từ ngày - Đến ngày)"
-          required
-          validateStatus={errors.dateRange ? 'error' : ''}
-          help={errors.dateRange?.message?.toString()}
-        >
-          <Controller
-            name="dateRange"
-            control={control}
-            render={({ field }) => (
-              <RangePicker
-                {...field}
-                value={field.value as unknown as [Dayjs | null, Dayjs | null]} 
-                style={{ width: '100%' }}
-                format="DD/MM/YYYY"
-                placeholder={['Bắt đầu', 'Kết thúc']}
-                disabledDate={(current) => current && current < dayjs().startOf('day')}
-              />
-            )}
-          />
+        <Form.Item name="roleInProject" label="Vai trò (Role)" rules={[{ required: true }]}>
+          <Input placeholder="VD: Java Developer, QA..." />
         </Form.Item>
 
-        <Form.Item
-          label="Vai trò (Role)"
-          required
-          validateStatus={errors.roleInProject ? 'error' : ''}
-          help={errors.roleInProject?.message}
-        >
-          <Controller
-            name="roleInProject"
-            control={control}
-            render={({ field }) => (
-              <Input {...field} placeholder="VD: Backend Developer" />
-            )}
-          />
+        <Form.Item name="dateRange" label="Thời gian (Start - End)" rules={[{ required: true }]}>
+          <DatePicker.RangePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
         </Form.Item>
 
-        <Form.Item
-          label={`Effort (%) - Tối đa: ${resource.availableCapacity}%`}
-          required
-          validateStatus={errors.effortPercentage ? 'error' : ''}
-          help={errors.effortPercentage?.message}
-        >
-          <Controller
-            name="effortPercentage"
-            control={control}
-            render={({ field }) => (
-            <InputNumber
-              {...field}
-              min={1}
-              max={100} 
-              style={{ width: '100%' }}
-              formatter={(value) => `${value}%`}
-              parser={(value) => value?.replace('%', '') as unknown as number}
-            />
-            )}
-          />
+        <Form.Item label="Effort (%)">
+          <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+            <Form.Item 
+              name="effortPercentage" 
+              noStyle 
+              rules={[
+                { required: true },
+                { type: 'number', min: 1, max: 100, message: '1-100%' },
+                // Custom Validator: Không cho nhập quá capacity
+                () => ({
+                  validator(_, value) {
+                    if (resource && value > resource.availableCapacity) {
+                      return Promise.reject(new Error('Vượt quá capacity còn lại!'));
+                    }
+                    return Promise.resolve();
+                  },
+                }),
+              ]}
+            >
+              <InputNumber min={1} max={100} style={{ width: 120 }} addonAfter="%" />
+            </Form.Item>
+            
+            <Form.Item name="isShadow" valuePropName="checked" noStyle>
+              <Checkbox>Shadow (Không tính doanh thu)</Checkbox>
+            </Form.Item>
+          </div>
         </Form.Item>
       </Form>
     </Modal>
   );
-};
+};  

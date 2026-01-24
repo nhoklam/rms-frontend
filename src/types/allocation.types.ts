@@ -1,4 +1,6 @@
-import { AllocationStatus } from './enums';
+// import { AllocationStatus } from './enums'; // Bỏ comment nếu bạn có file enum, nếu không dùng string 'ACTIVE' | ...
+
+export type AllocationStatus = 'ACTIVE' | 'COMPLETED' | 'TERMINATED' | 'PENDING';
 
 export interface AllocationRequest {
   employeeId: number;
@@ -18,7 +20,7 @@ export interface AllocationResponse {
   projectCode: string;
   projectName: string;
   employeeId: number;
-  employeeCode: string; // [FIX] Đã thêm trường này
+  employeeCode: string;
   employeeName: string;
   roleInProject: string;
   effortPercentage: number;
@@ -26,4 +28,8 @@ export interface AllocationResponse {
   endDate: string;
   status: AllocationStatus;
   version: number;
+  projectManagerName: string;
+  
+  // [FIX] Thêm trường này để hết lỗi ở AllocationsPage
+  isShadow?: boolean; 
 }

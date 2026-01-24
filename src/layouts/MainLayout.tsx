@@ -11,9 +11,13 @@ import {
   UserOutlined,
   SafetyCertificateOutlined,
   DatabaseOutlined,
+  FileTextOutlined,
+  DollarOutlined // Import icon tiền tệ
 } from '@ant-design/icons';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { useQueryClient } from '@tanstack/react-query'; // Import để xử lý Cache
+import { NotificationBell } from '@/components/NotificationBell'; // Import Chuông thông báo
 
 const { Header, Sider, Content } = Layout;
 
@@ -25,46 +29,77 @@ export const MainLayout = () => {
   const { token: { colorBgContainer, borderRadiusLG } } = theme.useToken();
   const navigate = useNavigate();
   const location = useLocation();
+  
+  // Lấy state và hàm từ Store
   const { user, clearAuth } = useAuthStore();
+  const queryClient = useQueryClient(); // Hook thao tác Cache
 
   const handleLogout = () => {
+    // 1. Xóa thông tin auth (token, user info) trong LocalStorage/State
     clearAuth();
+    
+    // 2. [QUAN TRỌNG] Xóa sạch toàn bộ Cache dữ liệu cũ của React Query
+    // Giúp user tiếp theo đăng nhập không nhìn thấy dữ liệu của user trước
+    queryClient.removeQueries();
+    queryClient.clear();
+
+    // 3. Chuyển hướng về trang Login
     navigate('/login');
   };
 
   // --- Cấu hình Menu chính ---
   
-  // 1. Định nghĩa các item cơ bản (SỬA ĐỔI: Check quyền hiển thị Allocations)
+  // 1. Định nghĩa các item cơ bản
   const baseItems: MenuItem[] = [
     {
       key: '/',
       icon: <DashboardOutlined />,
       label: 'Dashboard',
     },
+    // --- MENU CHO EMPLOYEE ---
+    {
+      key: '/my-allocations',
+      icon: <ProjectOutlined />,
+      label: 'Dự án tham gia',
+    },
+    // -------------------------
     {
       key: '/resources',
       icon: <TeamOutlined />,
       label: 'Resources',
     },
-    // [FIX] Chỉ hiện Allocations nếu user có role RM hoặc ADMIN
+    // Chỉ hiện Menu "Quản lý Allocations" nếu user có role RM hoặc ADMIN
     ...(user?.roles.some(r => r === 'ROLE_RM' || r === 'ROLE_ADMIN') ? [{
       key: '/allocations',
       icon: <CalendarOutlined />,
-      label: 'Allocations',
+      label: 'Quản lý Allocations',
     }] : []),
     {
       key: '/timesheets',
       icon: <CalendarOutlined />,
       label: 'Timesheets',
     },
+    // --- MENU NGHỈ PHÉP ---
+    {
+      key: '/time-off',
+      icon: <FileTextOutlined />, 
+      label: 'Nghỉ phép',
+    },
+    // --- MENU LƯƠNG ---
+    {
+      key: '/payroll',
+      icon: <DollarOutlined />,
+      label: 'Lương & Phúc lợi',
+    },
+    // ----------------------------
     {
       key: '/projects',
-      icon: <ProjectOutlined />,
-      label: 'Projects',
+      icon: <DatabaseOutlined />,
+      label: 'Quản lý Dự án',
     },
   ];
 
-  // 2. Định nghĩa item Admin riêng biệt để tránh lỗi readonly
+  // 2. Định nghĩa item Admin riêng biệt
   const adminItems: MenuItem[] = user?.roles.includes('ROLE_ADMIN') ? [
     {
       type: 'divider',
@@ -94,10 +129,9 @@ export const MainLayout = () => {
   ] : [];
 
   // 3. Gộp mảng lại
-  // Dùng filter(Boolean) để loại bỏ các giá trị false/undefined nếu có
   const menuItems: MenuItem[] = [...baseItems, ...adminItems] as MenuItem[];
 
-  // --- Cấu hình User Menu ---
+  // --- Cấu hình User Menu (Góc trên phải) ---
   const userMenuItems: MenuProps['items'] = [
     {
       key: 'profile',
@@ -136,6 +170,7 @@ export const MainLayout = () => {
           selectedKeys={[location.pathname]}
           items={menuItems}
           onClick={({ key }) => {
+             // Chuyển trang nếu không phải là group title
              if (key && !key.startsWith('admin-group')) navigate(key)
           }}
         />
@@ -157,12 +192,17 @@ export const MainLayout = () => {
             style={{ fontSize: '16px', width: 64, height: 64 }}
           />
 
-          <Dropdown menu={{ items: userMenuItems }} placement="bottomRight" arrow>
-            <div style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontWeight: 500 }}>{user?.fullName}</span>
-              <Avatar icon={<UserOutlined />} style={{ backgroundColor: '#1890ff' }} />
-            </div>
-          </Dropdown>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+            {/* [MỚI] Thêm chuông thông báo vào đây */}
+            <NotificationBell />
+
+            <Dropdown menu={{ items: userMenuItems }} placement="bottomRight" arrow>
+                <div style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontWeight: 500 }}>{user?.fullName}</span>
+                <Avatar icon={<UserOutlined />} style={{ backgroundColor: '#1890ff' }} />
+                </div>
+            </Dropdown>
+          </div>
         </Header>
 
         <Content style={{

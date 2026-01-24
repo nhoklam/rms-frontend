@@ -1,138 +1,166 @@
 import { useState } from 'react';
-import { Card, Table, Tag, Button, Form, Select, Space, Popconfirm, App, Tooltip } from 'antd';
-// [FIX] Đã xóa PlusOutlined vì không dùng đến
-import { SearchOutlined, StopOutlined, ReloadOutlined } from '@ant-design/icons';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-// [FIX] Import AllocationSearchParams từ service (giờ đã có export)
+import { Card, Table, Tag, Button, Space, Typography, Popconfirm, Form, Select, App } from 'antd'; // [FIX] Space ở đây vẫn đúng trong AntD 5
+import { EditOutlined, StopOutlined, SearchOutlined, ReloadOutlined } from '@ant-design/icons';
+import { useQuery, useMutation } from '@tanstack/react-query';
+import dayjs from 'dayjs';
 import { allocationService, type AllocationSearchParams } from '../services/allocationService';
-import { useProjects } from '@/features/projects/hooks/useProjects';
-import { StatusTag } from '@/components/StatusTag'; 
-import { formatDate } from '@/utils/formatDate';
+import { projectService } from '@/features/projects/services/projectService';
+
+import { StatusTag } from '@/components/StatusTag';
 import type { AllocationResponse } from '@/types/allocation.types';
-import { AllocationStatus } from '@/types/enums';
+import { UpdateAllocationModal } from '../components/UpdateAllocationModal';
+
+const { Title } = Typography;
 
 export const AllocationsPage = () => {
-  const [form] = Form.useForm();
   const { message } = App.useApp();
-  const queryClient = useQueryClient();
+  const [form] = Form.useForm();
   
   const [filters, setFilters] = useState<AllocationSearchParams>({});
+  const [selectedAlloc, setSelectedAlloc] = useState<AllocationResponse | null>(null);
+  const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
 
-  const { data: projects } = useProjects();
-
-  const { data: allocations, isLoading } = useQuery({
-    queryKey: ['allocations', filters],
+  const { data: allocations, isLoading, refetch } = useQuery({
+    queryKey: ['allocations-manage', filters],
     queryFn: () => allocationService.searchAllocations(filters),
   });
 
-  const { mutate: terminate, isPending: isTerminating } = useMutation({
+  const { data: projects } = useQuery({
+    queryKey: ['projects-list'],
+    queryFn: projectService.getAll,
+    staleTime: 10 * 60 * 1000,
+  });
+
+  const terminateMutation = useMutation({
     mutationFn: allocationService.terminateAllocation,
     onSuccess: () => {
       message.success('Đã kết thúc phân bổ (Terminated)');
-      queryClient.invalidateQueries({ queryKey: ['allocations'] });
-      queryClient.invalidateQueries({ queryKey: ['resources-search'] }); 
+      refetch();
     },
-    onError: () => message.error('Lỗi khi kết thúc phân bổ')
+    onError: (err: any) => message.error(err.response?.data?.message || 'Lỗi khi terminate')
   });
 
   const handleSearch = (values: any) => {
-    setFilters(values);
+    setFilters({
+      projectId: values.projectId,
+      status: values.status
+    });
   };
 
   const columns = [
     {
-        title: 'Dự án',
-        dataIndex: 'projectName',
-        key: 'project',
-        render: (text: string, r: AllocationResponse) => (
-            <div>
-                <strong>{r.projectCode}</strong>
-                <br/>{text}
-            </div>
-        )
+      title: 'Dự án',
+      dataIndex: 'projectName',
+      key: 'project',
+      render: (text: string, r: AllocationResponse) => (
+        // [FIX] Nếu lỗi Space direction, dùng div hoặc Flex
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <span style={{ fontWeight: 500 }}>{text}</span>
+          <Tag>{r.projectCode}</Tag>
+        </div>
+      )
     },
     {
-        title: 'Nhân viên',
-        dataIndex: 'employeeName',
-        key: 'employee',
-        render: (text: string, r: AllocationResponse) => (
-            <div>
-                <strong>{text}</strong>
-                {/* [FIX] Giờ employeeCode đã tồn tại trong type, không còn báo lỗi đỏ */}
-                <div style={{fontSize: 12, color: '#888'}}>{r.employeeCode}</div>
-            </div>
-        )
-    },
-    { title: 'Vai trò', dataIndex: 'roleInProject', key: 'role' },
-    { 
-        title: 'Effort', 
-        dataIndex: 'effortPercentage', 
-        key: 'effort',
-        render: (val: number) => <Tag color="blue">{val}%</Tag>
-    },
-    { 
-        title: 'Thời gian', 
-        key: 'period',
-        render: (_: any, r: AllocationResponse) => (
-            <span>{formatDate.toDisplay(r.startDate)} - {formatDate.toDisplay(r.endDate)}</span>
-        )
+      title: 'Nhân viên',
+      dataIndex: 'employeeName',
+      key: 'employee',
+      render: (text: string, r: AllocationResponse) => (
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <span>{text}</span>
+          <span style={{ fontSize: 12, color: '#888' }}>{r.employeeCode}</span>
+        </div>
+      )
     },
     {
-        title: 'Trạng thái',
-        dataIndex: 'status',
-        key: 'status',
-        render: (status: any) => <StatusTag status={status} />
+      title: 'Role & Effort',
+      key: 'role',
+      render: (_: any, r: AllocationResponse) => (
+        <div>
+          <div>{r.roleInProject}</div>
+          <Tag color="blue">{r.effortPercentage}%</Tag>
+          {r.isShadow && <Tag color="purple">Shadow</Tag>}
+        </div>
+      )
     },
     {
-        title: 'Hành động',
-        key: 'action',
-        render: (_: any, r: AllocationResponse) => (
-            r.status === AllocationStatus.ACTIVE && (
-                <Popconfirm
-                    title="Kết thúc phân bổ này?"
-                    description="Nhân viên sẽ được giải phóng (Available) từ ngày mai."
-                    onConfirm={() => terminate(r.id)}
-                    okText="Đồng ý"
-                    cancelText="Hủy"
-                >
-                    <Tooltip title="Kết thúc sớm (Terminate)">
-                        <Button type="text" danger icon={<StopOutlined />} loading={isTerminating} />
-                    </Tooltip>
-                </Popconfirm>
-            )
-        )
+      title: 'Thời gian',
+      key: 'date',
+      render: (_: any, r: AllocationResponse) => (
+        <div style={{ fontSize: 13 }}>
+          <div>{dayjs(r.startDate).format('DD/MM/YYYY')}</div>
+          <div style={{ textAlign: 'center' }}>↓</div>
+          <div>{dayjs(r.endDate).format('DD/MM/YYYY')}</div>
+        </div>
+      )
+    },
+    {
+      title: 'Trạng thái',
+      dataIndex: 'status',
+      key: 'status',
+      render: (status: any) => <StatusTag status={status} />
+    },
+    {
+      title: 'Hành động',
+      key: 'action',
+      render: (_: any, r: AllocationResponse) => (
+        <Space>
+          <Button 
+            size="small" 
+            icon={<EditOutlined />} 
+            disabled={r.status !== 'ACTIVE'}
+            onClick={() => {
+                setSelectedAlloc(r);
+                setIsUpdateModalOpen(true);
+            }}
+          />
+          <Popconfirm 
+            title="Kết thúc phân bổ này?"
+            description="Hành động này sẽ set End Date = Hôm nay và chuyển trạng thái sang TERMINATED."
+            onConfirm={() => terminateMutation.mutate(r.id)}
+            okText="Đồng ý"
+            cancelText="Hủy"
+            disabled={r.status !== 'ACTIVE'}
+          >
+            <Button 
+                size="small" 
+                danger 
+                icon={<StopOutlined />} 
+                disabled={r.status !== 'ACTIVE'} 
+            />
+          </Popconfirm>
+        </Space>
+      )
     }
   ];
 
   return (
     <div style={{ padding: 24 }}>
-      <Card title="Quản lý Phân bổ Nguồn lực (Allocations)">
-        <Form form={form} layout="inline" onFinish={handleSearch} style={{ marginBottom: 24 }}>
-            <Form.Item name="projectId" style={{ width: 200 }}>
-                <Select 
-                    placeholder="Chọn Dự án" 
-                    allowClear 
-                    showSearch
-                    optionFilterProp="label"
-                    options={projects?.map(p => ({ label: p.name, value: p.id }))}
-                />
-            </Form.Item>
-            <Form.Item name="status" style={{ width: 150 }}>
-                <Select placeholder="Trạng thái" allowClear>
-                    <Select.Option value="ACTIVE">Active</Select.Option>
-                    <Select.Option value="COMPLETED">Completed</Select.Option>
-                    <Select.Option value="TERMINATED">Terminated</Select.Option>
-                </Select>
-            </Form.Item>
-            <Form.Item>
-                <Space>
-                    <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Tìm kiếm</Button>
-                    <Button icon={<ReloadOutlined />} onClick={() => { form.resetFields(); setFilters({}); }}>Xóa lọc</Button>
-                </Space>
-            </Form.Item>
+      <Card variant="borderless" style={{ marginBottom: 24 }}> {/* [FIX] variant */}
+        <Title level={4} style={{ marginBottom: 24 }}>Quản lý Phân bổ (Allocations)</Title>
+        <Form form={form} layout="inline" onFinish={handleSearch}>
+          <Form.Item name="projectId" label="Dự án" style={{ minWidth: 200 }}>
+            <Select placeholder="Tất cả dự án" allowClear showSearch optionFilterProp="children">
+                {projects?.map(p => <Select.Option key={p.id} value={p.id}>{p.name}</Select.Option>)}
+            </Select>
+          </Form.Item>
+          <Form.Item name="status" label="Trạng thái" style={{ minWidth: 150 }}>
+            <Select placeholder="Tất cả" allowClear>
+                <Select.Option value="ACTIVE">ACTIVE</Select.Option>
+                <Select.Option value="COMPLETED">COMPLETED</Select.Option>
+                <Select.Option value="TERMINATED">TERMINATED</Select.Option>
+            </Select>
+          </Form.Item>
+          <Form.Item>
+            <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>Lọc</Button>
+          </Form.Item>
+          <Form.Item>
+            <Button icon={<ReloadOutlined />} onClick={() => refetch()}>Làm mới</Button>
+          </Form.Item>
         </Form>
+      </Card>
 
-        <Table
+      <Card variant="borderless" styles={{ body: { padding: 0 } }}> {/* [FIX] bodyStyle -> styles.body */}
+        <Table 
             rowKey="id"
             columns={columns}
             dataSource={allocations || []}
@@ -140,6 +168,13 @@ export const AllocationsPage = () => {
             pagination={{ pageSize: 10 }}
         />
       </Card>
+
+      <UpdateAllocationModal 
+        open={isUpdateModalOpen}
+        allocation={selectedAlloc}
+        onClose={() => setIsUpdateModalOpen(false)}
+        onSuccess={() => refetch()}
+      />
     </div>
   );
 };

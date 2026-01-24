@@ -3,20 +3,23 @@ export interface EmployeeProfile {
   id: number;
   employeeCode: string;
   fullName: string;
-  email: string; // Từ User join sang
+  email: string;
   departmentId: number;
-  departmentName: string; // Backend cần join để lấy name
+  departmentName: string;
   jobTitleId: number;
   jobTitleName: string;
   levelId: number;
   levelName: string;
-  salary?: number; // Optional vì có thể bị ẩn với user thường
+  salary?: number;
   status: 'PROBATION' | 'OFFICIAL' | 'TERMINATED' | 'ON_LEAVE';
   joinDate: string;
   phone?: string;
   managerId?: number;
   managerName?: string;
 }
+
+// [FIX] Thêm dòng này để khớp với code gọi API
+export type EmployeeProfileResponse = EmployeeProfile;
 
 // 2. Employee Skill (Map với EmployeeSkill Entity)
 export interface EmployeeSkillDto {
@@ -33,9 +36,9 @@ export interface EmployeeSkillDto {
 export interface EmployeeHistoryDto {
   id: number;
   changeType: string;
-  oldValue: Record<string, any>; // JSON
-  newValue: Record<string, any>; // JSON
+  oldValue: Record<string, any>;
+  newValue: Record<string, any>;
   effectiveDate: string;
-  changedBy: string; // Tên người sửa
+  changedBy: string;
   createdAt: string;
 }

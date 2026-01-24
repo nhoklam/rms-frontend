@@ -1,121 +1,112 @@
-import { useState } from 'react';
-import { Card, Descriptions, Avatar, Tag, Button, Modal, Form, Input, App } from 'antd';
-import { UserOutlined, LockOutlined, KeyOutlined } from '@ant-design/icons';
+import { useState, useRef } from 'react';
+import { Card, Button, Spin, Alert, Modal, FloatButton } from 'antd';
+import { FilePdfOutlined, PrinterOutlined } from '@ant-design/icons';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { useMutation } from '@tanstack/react-query';
-import { authService, type ChangePasswordRequest } from '../services/authService';
+import { useQuery } from '@tanstack/react-query';
+import { useReactToPrint } from 'react-to-print';
+
+import { employeeService } from '@/features/resources/services/employeeService';
+import { allocationService } from '@/features/allocations/services/allocationService';
+import { CVTemplate } from '@/features/resources/components/CVTemplate';
 
 export const ProfilePage = () => {
   const { user } = useAuthStore();
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [form] = Form.useForm();
-  const { message, notification } = App.useApp();
+  const [isCVOpen, setIsCVOpen] = useState(false);
+  const printRef = useRef<HTMLDivElement>(null);
 
-  // Mutation đổi mật khẩu
-  const { mutate: changePass, isPending } = useMutation({
-    mutationFn: authService.changePassword,
-    onSuccess: () => {
-      message.success('Đổi mật khẩu thành công!');
-      setIsModalOpen(false);
-      form.resetFields();
-    },
-    onError: (err: any) => {
-      notification.error({
-        message: 'Lỗi đổi mật khẩu',
-        description: err.response?.data?.message || 'Mật khẩu cũ không đúng hoặc có lỗi hệ thống.',
-      });
-    }
+  if (!user?.employeeId) {
+    return (
+      <div style={{ padding: 24 }}>
+        <Alert 
+          title="Tài khoản chưa liên kết" // [FIX] Đổi message -> title
+          description="Tài khoản này chưa được liên kết với hồ sơ nhân viên."
+          type="warning" 
+          showIcon 
+        />
+      </div>
+    );
+  }
+
+  const { data: profile } = useQuery({ 
+    queryKey: ['employee', user.employeeId], 
+    queryFn: () => employeeService.getProfile(user.employeeId!)
   });
 
-  const handleSubmit = (values: any) => {
-    const payload: ChangePasswordRequest = {
-      oldPassword: values.oldPassword,
-      newPassword: values.newPassword
-    };
-    changePass(payload);
-  };
+  const { data: skills } = useQuery({ 
+    queryKey: ['emp-skills', user.employeeId], 
+    queryFn: () => employeeService.getSkills(user.employeeId!)
+  });
+
+  const { data: projectHistory } = useQuery({ 
+    queryKey: ['emp-project-history', user.employeeId], 
+    queryFn: () => allocationService.getProjectHistory(user.employeeId!)
+  });
+
+  const handlePrint = useReactToPrint({
+    contentRef: printRef,
+    documentTitle: `CV_${profile?.fullName || 'Employee'}`,
+  });
 
   return (
-    <div style={{ padding: 24 }}>
-      <Card 
-        title="Thông tin cá nhân"
-        extra={
-          <Button icon={<KeyOutlined />} onClick={() => setIsModalOpen(true)}>
-            Đổi mật khẩu
-          </Button>
-        }
-      >
-        <div style={{ display: 'flex', alignItems: 'center', marginBottom: 24 }}>
-          <Avatar size={64} icon={<UserOutlined />} style={{ marginRight: 16, backgroundColor: '#1890ff' }} />
-          <div>
-            <h2 style={{ margin: 0 }}>{user?.fullName}</h2>
-            <div style={{ marginTop: 8 }}>
-              {user?.roles.map((role) => (
-                <Tag color="blue" key={role}>{role.replace('ROLE_', '')}</Tag>
-              ))}
-            </div>
-          </div>
-        </div>
+    <div style={{ position: 'relative' }}>
+      <div style={{ padding: 0 }}>
+         <Alert 
+            title="Đây là hồ sơ gốc của bạn" // [FIX] Đổi message -> title
+            description="Dữ liệu này được dùng để tạo CV gửi khách hàng." 
+            type="info" 
+            showIcon 
+            style={{ margin: '0 24px 16px 24px' }}
+            action={
+                <Button type="primary" icon={<FilePdfOutlined />} onClick={() => setIsCVOpen(true)}>
+                    Xem & Xuất CV
+                </Button>
+            }
+         />
+         
+         <div style={{ padding: '0 24px' }}>
+            <Card title="Hồ sơ nhân viên (Xem chi tiết)">
+                <p>Để xem và cập nhật kỹ năng chi tiết, vui lòng truy cập:</p>
+                <Button type="link" href={`/resources/${user.employeeId}`}>
+                    Đi tới trang quản lý Kỹ năng & Hồ sơ chi tiết &rarr;
+                </Button>
+            </Card>
+         </div>
+      </div>
 
-        <Descriptions bordered column={1}>
-          <Descriptions.Item label="Tên đăng nhập (Username)"><strong>{user?.username}</strong></Descriptions.Item>
-          <Descriptions.Item label="Mã nhân viên (ID)">{user?.employeeId ? `#${user.employeeId}` : 'N/A'}</Descriptions.Item>
-          <Descriptions.Item label="User ID Hệ thống">{user?.userId}</Descriptions.Item>
-        </Descriptions>
-      </Card>
+      <FloatButton 
+        icon={<FilePdfOutlined />} 
+        type="primary" 
+        tooltip="Xuất CV PDF" 
+        onClick={() => setIsCVOpen(true)} 
+        style={{ right: 24, bottom: 24 }}
+      />
 
-      {/* Modal Đổi Mật Khẩu */}
       <Modal
-        title="Đổi mật khẩu cá nhân"
-        open={isModalOpen}
-        onCancel={() => { setIsModalOpen(false); form.resetFields(); }}
-        onOk={form.submit}
-        confirmLoading={isPending}
-        destroyOnHidden
+        title="Xem trước CV (CV Preview)"
+        open={isCVOpen}
+        onCancel={() => setIsCVOpen(false)}
+        width={800}
+        footer={[
+            <Button key="cancel" onClick={() => setIsCVOpen(false)}>Đóng</Button>,
+            <Button key="print" type="primary" icon={<PrinterOutlined />} onClick={() => handlePrint()}>
+                Tải xuống PDF / In
+            </Button>
+        ]}
+        style={{ top: 20 }}
       >
-        <Form 
-          form={form} 
-          layout="vertical" 
-          onFinish={handleSubmit}
-        >
-          <Form.Item
-            name="oldPassword"
-            label="Mật khẩu hiện tại"
-            rules={[{ required: true, message: 'Vui lòng nhập mật khẩu hiện tại' }]}
-          >
-            <Input.Password prefix={<LockOutlined />} placeholder="Nhập mật khẩu cũ" />
-          </Form.Item>
-
-          <Form.Item
-            name="newPassword"
-            label="Mật khẩu mới"
-            rules={[
-              { required: true, message: 'Vui lòng nhập mật khẩu mới' },
-              { min: 6, message: 'Mật khẩu phải có ít nhất 6 ký tự' }
-            ]}
-          >
-            <Input.Password prefix={<KeyOutlined />} placeholder="Nhập mật khẩu mới" />
-          </Form.Item>
-
-          <Form.Item
-            name="confirmPassword"
-            label="Xác nhận mật khẩu mới"
-            dependencies={['newPassword']}
-            rules={[
-              { required: true, message: 'Vui lòng xác nhận mật khẩu mới' },
-              ({ getFieldValue }) => ({
-                validator(_, value) {
-                  if (!value || getFieldValue('newPassword') === value) {
-                    return Promise.resolve();
-                  }
-                  return Promise.reject(new Error('Mật khẩu xác nhận không khớp!'));
-                },
-              }),
-            ]}
-          >
-            <Input.Password prefix={<KeyOutlined />} placeholder="Nhập lại mật khẩu mới" />
-          </Form.Item>
-        </Form>
+        <div style={{ background: '#555', padding: 20, overflow: 'auto', maxHeight: '70vh', display: 'flex', justifyContent: 'center' }}>
+            {profile && (
+                <div style={{ width: '210mm', minHeight: '297mm', background: 'white', boxShadow: '0 0 10px rgba(0,0,0,0.5)' }}>
+                    <CVTemplate 
+                        ref={printRef}
+                        profile={profile}
+                        skills={skills || []}
+                        allocations={projectHistory || []}
+                    />
+                </div>
+            )}
+            {!profile && <Spin />}
+        </div>
       </Modal>
     </div>
   );

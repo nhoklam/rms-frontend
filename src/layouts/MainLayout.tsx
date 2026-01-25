@@ -12,16 +12,16 @@ import {
   SafetyCertificateOutlined,
   DatabaseOutlined,
   FileTextOutlined,
-  DollarOutlined // Import icon tiền tệ
+  DollarOutlined 
 } from '@ant-design/icons';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { useQueryClient } from '@tanstack/react-query'; // Import để xử lý Cache
-import { NotificationBell } from '@/components/NotificationBell'; // Import Chuông thông báo
+import { useQueryClient } from '@tanstack/react-query'; 
+import { NotificationBell } from '@/components/NotificationBell'; 
+import { ChatWidget } from '@/components/ChatWidget'; 
 
 const { Header, Sider, Content } = Layout;
 
-// Định nghĩa kiểu ItemType từ MenuProps để code gọn hơn
 type MenuItem = Required<MenuProps>['items'][number];
 
 export const MainLayout = () => {
@@ -30,68 +30,59 @@ export const MainLayout = () => {
   const navigate = useNavigate();
   const location = useLocation();
   
-  // Lấy state và hàm từ Store
   const { user, clearAuth } = useAuthStore();
-  const queryClient = useQueryClient(); // Hook thao tác Cache
+  const queryClient = useQueryClient(); 
+
+  // [LOGIC MỚI] Kiểm tra xem user có quyền dùng Chatbot không
+  // Chỉ hiện nếu user là: ADMIN, RM hoặc PM
+  const canAccessChatbot = user?.roles.some(r => 
+    ['ROLE_ADMIN', 'ROLE_RM', 'ROLE_PM'].includes(r)
+  );
 
   const handleLogout = () => {
-    // 1. Xóa thông tin auth (token, user info) trong LocalStorage/State
     clearAuth();
-    
-    // 2. [QUAN TRỌNG] Xóa sạch toàn bộ Cache dữ liệu cũ của React Query
-    // Giúp user tiếp theo đăng nhập không nhìn thấy dữ liệu của user trước
     queryClient.removeQueries();
     queryClient.clear();
-
-    // 3. Chuyển hướng về trang Login
     navigate('/login');
   };
 
-  // --- Cấu hình Menu chính ---
-  
-  // 1. Định nghĩa các item cơ bản
+  // --- Menu Config ---
   const baseItems: MenuItem[] = [
     {
       key: '/',
       icon: <DashboardOutlined />,
-      label: 'Dashboard',
+      label: 'Tổng quan',
     },
-    // --- MENU CHO EMPLOYEE ---
     {
       key: '/my-allocations',
       icon: <ProjectOutlined />,
       label: 'Dự án tham gia',
     },
-    // -------------------------
     {
       key: '/resources',
       icon: <TeamOutlined />,
-      label: 'Resources',
+      label: 'Quản lý Nhân sự',
     },
-    // Chỉ hiện Menu "Quản lý Allocations" nếu user có role RM hoặc ADMIN
     ...(user?.roles.some(r => r === 'ROLE_RM' || r === 'ROLE_ADMIN') ? [{
       key: '/allocations',
       icon: <CalendarOutlined />,
-      label: 'Quản lý Allocations',
+      label: 'Quản lý Phân bổ',
     }] : []),
     {
       key: '/timesheets',
       icon: <CalendarOutlined />,
-      label: 'Timesheets',
+      label: 'Chấm công',
     },
-    // --- MENU NGHỈ PHÉP ---
     {
       key: '/time-off',
       icon: <FileTextOutlined />, 
       label: 'Nghỉ phép',
     },
-    // --- MENU LƯƠNG ---
     {
       key: '/payroll',
       icon: <DollarOutlined />,
       label: 'Lương & Phúc lợi',
     },
-    // ----------------------------
     {
       key: '/projects',
       icon: <DatabaseOutlined />,
@@ -99,39 +90,22 @@ export const MainLayout = () => {
     },
   ];
 
-  // 2. Định nghĩa item Admin riêng biệt
   const adminItems: MenuItem[] = user?.roles.includes('ROLE_ADMIN') ? [
-    {
-      type: 'divider',
-    },
+    { type: 'divider' },
     {
       key: 'admin-group',
-      label: 'Administration',
+      label: 'Quản trị hệ thống',
       type: 'group',
       children: [
-        {
-          key: '/admin/users',
-          icon: <TeamOutlined />,
-          label: 'User Management',
-        },
-        {
-          key: '/admin/audit-logs',
-          icon: <SafetyCertificateOutlined />,
-          label: 'Audit Logs',
-        },
-        {
-          key: '/admin/master-data',
-          icon: <DatabaseOutlined />,
-          label: 'Master Data',
-        }
+        { key: '/admin/users', icon: <TeamOutlined />, label: 'Quản lý Người dùng' },
+        { key: '/admin/audit-logs', icon: <SafetyCertificateOutlined />, label: 'Nhật ký hệ thống' },
+        { key: '/admin/master-data', icon: <DatabaseOutlined />, label: 'Dữ liệu danh mục' }
       ]
     }
   ] : [];
 
-  // 3. Gộp mảng lại
   const menuItems: MenuItem[] = [...baseItems, ...adminItems] as MenuItem[];
 
-  // --- Cấu hình User Menu (Góc trên phải) ---
   const userMenuItems: MenuProps['items'] = [
     {
       key: 'profile',
@@ -170,7 +144,6 @@ export const MainLayout = () => {
           selectedKeys={[location.pathname]}
           items={menuItems}
           onClick={({ key }) => {
-             // Chuyển trang nếu không phải là group title
              if (key && !key.startsWith('admin-group')) navigate(key)
           }}
         />
@@ -193,9 +166,7 @@ export const MainLayout = () => {
           />
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            {/* [MỚI] Thêm chuông thông báo vào đây */}
             <NotificationBell />
-
             <Dropdown menu={{ items: userMenuItems }} placement="bottomRight" arrow>
                 <div style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ fontWeight: 500 }}>{user?.fullName}</span>
@@ -215,7 +186,11 @@ export const MainLayout = () => {
         >
           <Outlet />
         </Content>
+
+        {/* [MỚI] Chỉ render ChatWidget nếu có quyền */}
+        {canAccessChatbot && <ChatWidget />}
+        
       </Layout>
     </Layout>
   );
-};
+};  

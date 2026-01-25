@@ -8,12 +8,11 @@ import {
 import { 
   SaveOutlined, CheckCircleOutlined, UserOutlined, 
   HistoryOutlined, StarOutlined, EditOutlined,
-  SyncOutlined // [FIX] Import thêm icon này
+  SyncOutlined 
 } from '@ant-design/icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 
-// Các import custom
 import { employeeService } from '../services/employeeService';
 import { masterDataService } from '@/features/admin/services/masterDataService';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -26,8 +25,8 @@ export const EmployeeProfilePage = () => {
   const empId = Number(id);
   const { user } = useAuthStore();
   
-  // FIX: Ép kiểu về boolean để tránh lỗi 'boolean | undefined'
-  const isManager = !!(user?.roles.includes('ROLE_RM') || user?.roles.includes('ROLE_ADMIN'));
+  // Xác định quyền hạn
+  const isManager = !!(user?.roles.some(r => r === 'ROLE_RM' || r === 'ROLE_ADMIN'));
   const isOwner = !!(user?.employeeId === empId);
 
   if (!empId) return <Skeleton active />;
@@ -87,8 +86,8 @@ const GeneralInfoTab = ({ empId, isManager }: { empId: number, isManager: boolea
     const { data: depts } = useQuery({ queryKey: ['departments'], queryFn: masterDataService.getDepartments });
     const { data: titles } = useQuery({ queryKey: ['job-titles'], queryFn: masterDataService.getJobTitles });
     const { data: levels } = useQuery({ queryKey: ['levels'], queryFn: masterDataService.getAllLevels });
-    
-    // [FIX] Lọc Active Data cho dropdown (tương tự modal tạo mới)
+
+    // Filter Active Data
     const activeDepts = depts?.filter((d: any) => d.isActive);
     const activeTitles = titles?.filter((t: any) => t.isActive);
     const activeLevels = levels?.filter((l: any) => l.isActive);
@@ -99,7 +98,6 @@ const GeneralInfoTab = ({ empId, isManager }: { empId: number, isManager: boolea
         queryFn: () => employeeService.getProfile(empId),
     });
 
-    // Mutation Update
     const { mutate: update, isPending } = useMutation({
         mutationFn: (values: any) => employeeService.updateProfile(empId, values),
         onSuccess: () => {
@@ -144,12 +142,13 @@ const GeneralInfoTab = ({ empId, isManager }: { empId: number, isManager: boolea
                             <Input disabled />
                         </Form.Item>
                         <Form.Item label="Họ và tên" name="fullName">
-                            <Input disabled />
+                             <Input disabled={!isManager} />
                         </Form.Item>
                         <Form.Item label="Email" name="email">
-                            <Input disabled />
+                             <Input disabled={!isManager} />
                         </Form.Item>
                         <Form.Item label="Ngày gia nhập" name="joinDate">
+                             {/* Chỉ hiển thị text vì DatePicker cần object moment/dayjs, xử lý phức tạp không cần thiết ở view này */}
                              <Input disabled /> 
                         </Form.Item>
                     </Col>
@@ -166,10 +165,10 @@ const GeneralInfoTab = ({ empId, isManager }: { empId: number, isManager: boolea
                             <Select options={activeLevels?.map((l: any) => ({ label: l.name, value: l.id }))} />
                         </Form.Item>
 
-                        <Form.Item label="Mức lương (Sensitive)" name="salary">
+                        <Form.Item label="Mức lương (Chỉ Manager xem)" name="salary">
                              <InputNumber 
                                 style={{ width: '100%' }}
-                                formatter={value => `$ ${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                                formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
                                 parser={value => value!.replace(/\$\s?|(,*)/g, '')}
                                 disabled={!isManager} 
                              />
@@ -191,7 +190,7 @@ const GeneralInfoTab = ({ empId, isManager }: { empId: number, isManager: boolea
 };
 
 // ==========================================
-// TAB 2: SKILL MATRIX (Kỹ năng) - [FIXED CRASH]
+// TAB 2: SKILL MATRIX (Kỹ năng)
 // ==========================================
 const SkillsTab = ({ empId, isManager, isOwner }: { empId: number, isManager: boolean, isOwner: boolean }) => {
     const { message } = App.useApp();
@@ -216,7 +215,8 @@ const SkillsTab = ({ empId, isManager, isOwner }: { empId: number, isManager: bo
             message.success('Đã cập nhật kỹ năng');
             queryClient.invalidateQueries({ queryKey: ['emp-skills', empId] });
             setNewSkillId(null);
-        }
+        },
+        onError: () => message.error("Lỗi cập nhật kỹ năng")
     });
 
     const { mutate: verify, isPending: isVerifying, variables: verifyingId } = useMutation({
@@ -227,7 +227,7 @@ const SkillsTab = ({ empId, isManager, isOwner }: { empId: number, isManager: bo
         }
     });
 
-    // Filter skill
+    // Lọc ra các skill mà nhân viên chưa có để hiển thị trong dropdown thêm mới
     const availableSkills = allSkills?.filter(
         (s: any) => s.isActive && !mySkills?.some(ms => ms.skillId === s.id)
     );
@@ -245,11 +245,11 @@ const SkillsTab = ({ empId, isManager, isOwner }: { empId: number, isManager: bo
             dataIndex: 'level',
             key: 'level',
             render: (level: number, record: EmployeeSkillDto) => (
-                // [FIX] Bọc div và stopPropagation để tránh lỗi removeChild
                 <div onClick={(e) => e.stopPropagation()}>
                     <Rate 
                         count={5} 
                         value={level} 
+                        // Cho phép sửa nếu là Manager HOẶC là Chính chủ (và chưa bị Verify cứng)
                         disabled={!isManager && (!isOwner || record.isVerified)}
                         onChange={(val) => upsertSkill({ skillId: record.skillId, level: val })}
                         style={{ fontSize: 14 }}
@@ -262,7 +262,6 @@ const SkillsTab = ({ empId, isManager, isOwner }: { empId: number, isManager: bo
             dataIndex: 'isVerified',
             key: 'isVerified',
             render: (verified: boolean) => (
-                // [FIX] Bọc div để ổn định DOM khi Tag thay đổi
                 <div onClick={(e) => e.stopPropagation()}>
                     {verified ? (
                         <Tag color="success" icon={<CheckCircleOutlined />}>Verified</Tag>
@@ -279,7 +278,6 @@ const SkillsTab = ({ empId, isManager, isOwner }: { empId: number, isManager: bo
                 // Chỉ hiện nút Verify nếu chưa verify VÀ người xem là Manager
                 if (!record.isVerified && isManager) {
                     return (
-                        // [FIX] Bọc div để tránh lỗi React mất dấu node khi button biến mất
                         <div onClick={(e) => e.stopPropagation()}>
                             <Button 
                                 size="small" 
@@ -325,6 +323,7 @@ const SkillsTab = ({ empId, isManager, isOwner }: { empId: number, isManager: bo
                         <Button 
                             type="primary" 
                             disabled={!newSkillId}
+                            // Mặc định level 1 khi thêm mới
                             onClick={() => newSkillId && upsertSkill({ skillId: newSkillId, level: 1 })}
                         >
                             Thêm Kỹ năng
@@ -373,7 +372,6 @@ const HistoryTab = ({ empId }: { empId: number }) => {
                 const newValueMap = record.newValue || {};
                 const oldValueMap = record.oldValue || {};
                 const keys = Object.keys(newValueMap);
-                
                 return (
                     <ul style={{ margin: 0, paddingLeft: 16 }}>
                         {keys.map(key => (

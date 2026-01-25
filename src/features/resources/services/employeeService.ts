@@ -52,4 +52,5 @@ export const employeeService = {
     const res = await api.post<ApiResponse<EmployeeProfile>>('/employees', data);
     return res.data.data;
   },
+  
 };

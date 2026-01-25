@@ -8,8 +8,10 @@ import { useQuery } from '@tanstack/react-query';
 import { resourceService, type ResourceSearchRequest, type ResourceAvailability } from '../services/resourceService';
 import { useAuthStore } from '@/stores/useAuthStore';
 
-// [MỚI] Import Modal Booking
+// [1] Import Modal Booking (đã có)
 import { AllocationModal } from '@/features/allocations/components/AllocationModal';
+// [2] Import Modal Tạo nhân viên (Cần import thêm cái này)
+import { CreateEmployeeModal } from '../components/CreateEmployeeModal';
 
 const { Title } = Typography;
 
@@ -20,9 +22,12 @@ export const ResourceSearchPage = () => {
   // State lưu filter hiện tại
   const [searchFilter, setSearchFilter] = useState<ResourceSearchRequest>({});
 
-  // [MỚI] State cho Modal Booking
+  // State cho Modal Booking
   const [selectedResource, setSelectedResource] = useState<ResourceAvailability | null>(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isAllocationModalOpen, setIsAllocationModalOpen] = useState(false);
+
+  // [3] State cho Modal Tạo nhân viên mới
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
   // 1. Fetch danh sách Skills để nạp vào Select Box
   const { data: skills } = useQuery({
@@ -53,6 +58,9 @@ export const ResourceSearchPage = () => {
     setSearchFilter({});
   };
 
+  // [4] Kiểm tra quyền (RM hoặc Admin được tạo mới)
+  const canCreate = user?.roles.some(r => r === 'ROLE_RM' || r === 'ROLE_ADMIN');
+
   const columns = [
     {
       title: 'Nhân viên',
@@ -60,7 +68,10 @@ export const ResourceSearchPage = () => {
       key: 'fullName',
       render: (text: string, r: ResourceAvailability) => (
         <Space direction="vertical" size={0}>
-          <Typography.Text strong>{text}</Typography.Text>
+          {/* Link sang trang chi tiết để cập nhật thông tin/kỹ năng */}
+          <Typography.Link href={`/resources/${r.employeeId}`} strong>
+             {text}
+          </Typography.Link>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.employeeCode}</Typography.Text>
         </Space>
       )
@@ -114,9 +125,8 @@ export const ResourceSearchPage = () => {
           icon={<UserAddOutlined />}
           disabled={r.availableCapacity <= 0} 
           onClick={() => {
-             // [MỚI] Mở modal thay vì console.log
              setSelectedResource(r);
-             setIsModalOpen(true);
+             setIsAllocationModalOpen(true);
           }}
         >
           Book
@@ -125,7 +135,7 @@ export const ResourceSearchPage = () => {
     }
   ];
 
-  // Check quyền truy cập
+  // Check quyền truy cập trang
   if (!user?.roles.some(r => r === 'ROLE_RM' || r === 'ROLE_ADMIN' || r === 'ROLE_PM')) {
       return <Card>Bạn không có quyền truy cập trang này.</Card>;
   }
@@ -133,7 +143,22 @@ export const ResourceSearchPage = () => {
   return (
     <div style={{ padding: 24 }}>
       <Card bordered={false} style={{ marginBottom: 24 }}>
-        <Title level={4}>Tìm kiếm nguồn lực (Resource Search)</Title>
+        {/* Header với nút Tạo mới */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <Title level={4} style={{ margin: 0 }}>Tìm kiếm nguồn lực (Resource Search)</Title>
+            
+            {/* [5] Nút Tạo nhân viên chỉ hiện với quyền RM/Admin */}
+            {canCreate && (
+                <Button 
+                    type="primary" 
+                    icon={<UserAddOutlined />} 
+                    onClick={() => setIsCreateModalOpen(true)}
+                >
+                    Tạo hồ sơ nhân sự
+                </Button>
+            )}
+        </div>
+
         <Form 
           form={form} 
           layout="vertical" 
@@ -173,7 +198,7 @@ export const ResourceSearchPage = () => {
         </Form>
       </Card>
 
-      <Card bordered={false} bodyStyle={{ padding: 0 }}>
+      <Card bordered={false} styles={{ body: { padding: 0 } }}>
         <div style={{ padding: '16px 24px', borderBottom: '1px solid #f0f0f0', display: 'flex', justifyContent: 'space-between' }}>
             <span>Kết quả: <b>{resources?.length || 0}</b> nhân sự</span>
             <Button icon={<ReloadOutlined />} onClick={() => refetch()} size="small">Làm mới</Button>
@@ -187,14 +212,20 @@ export const ResourceSearchPage = () => {
         />
       </Card>
 
-      {/* [MỚI] Modal Booking được đặt ở cuối */}
+      {/* Modal Booking */}
       <AllocationModal 
-        open={isModalOpen}
+        open={isAllocationModalOpen}
         resource={selectedResource}
-        onClose={() => setIsModalOpen(false)}
+        onClose={() => setIsAllocationModalOpen(false)}
         onSuccess={() => {
             refetch(); // Refresh lại bảng sau khi book thành công
         }}
+      />
+
+      {/* [6] Modal Tạo nhân viên mới */}
+      <CreateEmployeeModal 
+        open={isCreateModalOpen}
+        onCancel={() => setIsCreateModalOpen(false)}
       />
     </div>
   );

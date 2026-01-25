@@ -15,37 +15,47 @@ export const CreateEmployeeModal = ({ open, onCancel }: Props) => {
   const { message } = App.useApp();
   const queryClient = useQueryClient();
 
-  // 1. Fetch Master Data
+  // 1. Fetch Master Data để điền vào Dropdown
   const { data: users } = useQuery({ queryKey: ['users'], queryFn: userService.getUsers, enabled: open });
   const { data: depts } = useQuery({ queryKey: ['departments'], queryFn: masterDataService.getDepartments });
   const { data: titles } = useQuery({ queryKey: ['job-titles'], queryFn: masterDataService.getJobTitles });
   const { data: levels } = useQuery({ queryKey: ['levels'], queryFn: masterDataService.getAllLevels });
 
-  // --- [FIX LỖI TS2339] ---
-  // Sử dụng (d: any), (t: any), (l: any) để TypeScript không báo lỗi thiếu thuộc tính isActive
+  // Lọc dữ liệu Active (Đang hoạt động)
   const activeDepts = depts?.filter((d: any) => d.isActive);
   const activeTitles = titles?.filter((t: any) => t.isActive);
   const activeLevels = levels?.filter((l: any) => l.isActive);
   
-  // Filter users chưa có employee profile và đang active
-  const availableUsers = users?.filter((u: any) => u.isActive); 
+  // Lọc User chưa bị khóa để liên kết
+  const availableUsers = users?.filter((u: any) => u.isActive && !u.employeeId);
 
-  // 2. Mutation
+  // 2. Mutation gọi API tạo mới
   const { mutate, isPending } = useMutation({
     mutationFn: employeeService.createEmployee,
     onSuccess: () => {
-      message.success('Tạo hồ sơ nhân viên thành công');
+      message.success('Tạo hồ sơ nhân viên thành công!');
       onCancel();
       form.resetFields();
-      queryClient.invalidateQueries({ queryKey: ['resources-search'] }); // Refresh list
+      // Làm mới danh sách ở trang Search
+      queryClient.invalidateQueries({ queryKey: ['resources-search'] }); 
     },
-    onError: (err: any) => message.error(err.response?.data?.message || 'Lỗi tạo mới')
+    onError: (err: any) => {
+      message.error(err.response?.data?.message || 'Lỗi khi tạo hồ sơ nhân viên');
+    }
   });
 
   const handleSubmit = (values: any) => {
+    // Chuẩn bị payload đúng định dạng Backend yêu cầu
     const payload: EmployeeCreateRequest = {
-      ...values,
+      userId: values.userId, // ID của User hệ thống
+      employeeCode: values.employeeCode,
+      departmentId: values.departmentId,
+      jobTitleId: values.jobTitleId,
+      levelId: values.levelId,
+      // Format ngày tháng chuẩn YYYY-MM-DD
       joinDate: dayjs(values.joinDate).format('YYYY-MM-DD'),
+      salary: values.salary,
+      status: values.status
     };
     mutate(payload);
   };
@@ -62,12 +72,13 @@ export const CreateEmployeeModal = ({ open, onCancel }: Props) => {
     >
       <Form form={form} layout="vertical" onFinish={handleSubmit}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-          <Form.Item name="userId" label="Tài khoản liên kết" rules={[{ required: true }]}>
+          {/* Chọn User Hệ Thống (Bắt buộc để liên kết) */}
+          <Form.Item name="userId" label="Tài khoản liên kết" rules={[{ required: true, message: 'Vui lòng chọn tài khoản User' }]}>
             <Select 
-              placeholder="Chọn User hệ thống" 
-              options={availableUsers?.map((u: any) => ({ label: `${u.fullName} (${u.username})`, value: u.id }))}
+              placeholder="Chọn User hệ thống..." 
               showSearch
               filterOption={(input, option) => (option?.label ?? '').toLowerCase().includes(input.toLowerCase())}
+              options={availableUsers?.map((u: any) => ({ label: `${u.fullName} (${u.username})`, value: u.id }))}
             />
           </Form.Item>
           
@@ -93,16 +104,17 @@ export const CreateEmployeeModal = ({ open, onCancel }: Props) => {
 
           <Form.Item name="status" label="Trạng thái" initialValue="PROBATION">
             <Select options={[
-              { label: 'Thử việc', value: 'PROBATION' },
-              { label: 'Chính thức', value: 'OFFICIAL' }
+              { label: 'Thử việc (Probation)', value: 'PROBATION' },
+              { label: 'Chính thức (Official)', value: 'OFFICIAL' }
             ]} />
           </Form.Item>
 
           <Form.Item name="salary" label="Mức lương cơ bản">
             <InputNumber 
                 style={{ width: '100%' }} 
-                formatter={value => `$ ${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                formatter={value => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
                 parser={value => value!.replace(/\$\s?|(,*)/g, '')}
+                addonAfter="VND"
             />
           </Form.Item>
         </div>
